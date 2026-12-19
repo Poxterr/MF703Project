@@ -3,7 +3,7 @@
 Replication and extension of Qiao & Wan (2024), *Enhancing Black-Scholes Delta Hedging via Deep Learning*
 ([arXiv:2407.19367](https://arxiv.org/abs/2407.19367)), on S&P 500 index option chains 2016–2020.
 
-We compare four hedging strategies on their one-day hedging error:
+We compare six hedging strategies on their one-day hedging error:
 
 | Model | What it does | Module |
 |---|---|---|
@@ -12,8 +12,23 @@ We compare four hedging strategies on their one-day hedging error:
 | `gbm` | LightGBM on the residual (non-neural ML baseline) | `models.GBMResidual` |
 | `nn_direct` | Feed-forward net learning the hedge ratio directly | `models.NeuralHedger(residual=False)` |
 | `nn_resid` | Feed-forward net learning the correction to delta (the paper's method) | `models.NeuralHedger(residual=True)` |
+| `nn_resid_hw` | Residual net restricted to the Hull-White form: sees maturity and delta only, output scaled by vega / (S sqrt(T)) | `models.NeuralHedger(residual=True, output_scale="hw")` |
 
-Extensions beyond the paper: a Heston known-model check, transaction costs, the 2020 crisis window, and interpretability surfaces.
+Extensions beyond the paper: 2020 as an unseen crisis test year, five training seeds per network, a Heston known-model check, and transaction costs.
+
+## Results
+
+Gain ratio against Black-Scholes (1 - SSE model / SSE Black-Scholes), calls / puts, main sample. Networks are the five-seed ensemble.
+
+| Model | 2019 (validation) | 2020 (test) |
+|---|---|---|
+| `hw` | 0.042 / 0.101 | 0.191 / 0.161 |
+| `gbm` | 0.076 / 0.122 | 0.156 / 0.067 |
+| `nn_direct` | 0.093 / 0.158 | -0.053 / -0.798 |
+| `nn_resid` | 0.101 / 0.144 | -0.079 / -0.116 |
+| `nn_resid_hw` | 0.072 / 0.147 | 0.168 / 0.135 |
+
+In 2019 the paper's result holds: both networks beat Hull-White. In 2020 both hedge worse than Black-Scholes and Hull-White is the best model. `nn_resid_hw` was designed after we had seen the 2020 results, so its 2020 number is not out-of-sample. The Heston check shows the same failures with a known cause (inputs outside the training range, and a change in the index-volatility correlation), and transaction costs up to 100 bp do not change the ranking. Full tables are in `tables/`, figures in `figures/`, and the write-up of each stage is at the end of its notebook and in `NOTES.md`.
 
 ## Pipeline
 
@@ -65,7 +80,7 @@ Then open the notebooks in order:
 |---|---|---|
 | `01_data.ipynb` | data | runs the pipeline from the config, data-quality report, benchmark error by year |
 | `02_baselines.ipynb` | baselines | Black-Scholes vs Hull-White vs GBM, gain-ratio tables and plots |
-| `03_neural.ipynb` | ML | direct and residual networks, training curves, 2019/2020 results |
+| `03_neural.ipynb` | ML | direct, residual and Hull-White-scaled networks, five seeds each, 2019/2020 results |
 | `04_heston.ipynb` | simulation | Heston simulation, known-truth correction vs learned correction |
 | `05_costs.ipynb` | simulation | multi-day P&L with transaction costs, cost sweep |
 
@@ -86,7 +101,7 @@ Then open the notebooks in order:
 pytest tests/
 ```
 
-Twenty tests on synthetic data: parsing, filters, the units and schema checks, calendar handling (gaps drop pairs, holiday rows are removed), corrupt-IV days and invalid Greeks, pairing arithmetic, an end-to-end build from a config, Hull-White and LightGBM recovery, the evaluation tables, and the predictions store. GitHub Actions runs them on every pull request.
+29 tests on synthetic data: parsing, filters, the units and schema checks, calendar handling (gaps drop pairs, holiday rows are removed), corrupt-IV days and invalid Greeks, pairing arithmetic, an end-to-end build from a config, Hull-White and LightGBM recovery, the evaluation tables, the predictions store, the network options, the cost simulation against hand-computed numbers, and the Heston pricer against Black-Scholes. GitHub Actions runs them on every pull request.
 
 ## References
 
